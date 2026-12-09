@@ -105,13 +105,32 @@ set HF_HUB_DISABLE_XET=1
 python -c "from huggingface_hub import snapshot_download as d; d('google/electra-base-discriminator', local_dir='models/pretrained/electra-base-discriminator', allow_patterns=['*.json','vocab.txt','*.bin','*.safetensors'])"
 ```
 
-### Run the whole pipeline
+### Option A: use the trained models (no training)
+
+The four trained models are attached to the [v1.0 release](https://github.com/Ritvik2512/OS-Fault-Prediction-Daemon/releases/tag/v1.0) (about 1 GB in total):
+
+| File | Size | Unzip into |
+|---|---|---|
+| [`roberta.zip`](https://github.com/Ritvik2512/OS-Fault-Prediction-Daemon/releases/download/v1.0/roberta.zip) (selected model) | 399 MB | `models\` |
+| [`distilbert.zip`](https://github.com/Ritvik2512/OS-Fault-Prediction-Daemon/releases/download/v1.0/distilbert.zip) | 236 MB | `models\` |
+| [`electra.zip`](https://github.com/Ritvik2512/OS-Fault-Prediction-Daemon/releases/download/v1.0/electra.zip) | 388 MB | `models\` |
+| [`hgb.zip`](https://github.com/Ritvik2512/OS-Fault-Prediction-Daemon/releases/download/v1.0/hgb.zip) | 0.3 MB | `models\` |
+| [`drain3_state.zip`](https://github.com/Ritvik2512/OS-Fault-Prediction-Daemon/releases/download/v1.0/drain3_state.zip) (log templates the models were trained with) | 21 KB | `data\v2\` |
+
+1. Build the dataset (about 2 minutes; needs `data\BGL.log`):
+   ```bat
+   fault-env\Scripts\python.exe v2\build_dataset.py
+   ```
+2. Unzip the model zips into `models\` (each creates its own folder, e.g. `models\roberta\`), and `drain3_state.zip` into `data\v2\`, overwriting the file there.
+3. Start the dashboard as described under [Run the demo](#run-the-demo). The selection, thresholds and metrics are already in `models\selected.json` and `results\`, so no training or evaluation step is needed. Only RoBERTa is required for the default demo; the other three are needed to pick them in the sidebar.
+
+### Option B: run the whole pipeline
 
 ```bat
 v2\run_all.bat
 ```
 
-The script builds the dataset, trains all four models, evaluates them, selects the winner, runs the ablation, writes the reports, computes the train / validation / test metrics, and runs every model through the daemon for the comparison. Each step skips work whose outputs already exist; pass `--force` to a step to redo it. A full run from scratch takes about 5 hours on an RTX 3050, most of it the ablation. Model weights are not in the repository, so they are produced by this step.
+The script builds the dataset, trains all four models, evaluates them, selects the winner, runs the ablation, writes the reports, computes the train / validation / test metrics, and runs every model through the daemon for the comparison. Each step skips work whose outputs already exist; pass `--force` to a step to redo it. A full run from scratch takes about 5 hours on an RTX 3050, most of it the ablation.
 
 ### Run the demo
 

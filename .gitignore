@@ -33,3 +33,6 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 ~$*
+
+# --- model zips for the GitHub release (uploaded there, not committed)
+release/
