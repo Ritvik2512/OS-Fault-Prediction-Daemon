@@ -22,8 +22,6 @@ from sklearn.metrics import precision_recall_curve
 import common as C
 from detector import Detector, read_lines
 
-V1 = {"model": "v1 distilbert (reported; template-ID input, 80/20 split, tau=0.5)",
-      "test_precision": 0.193, "test_recall": 0.649, "test_f1": 0.297}
 TARGET_WINDOW_P, TARGET_INCIDENT_P = 0.50, 0.80
 
 
@@ -184,7 +182,7 @@ def compare(cfg):
         incs[info["name"]] = inc
     df = pd.DataFrame(rows)
     winner, why = pick_winner(df, cfg["eval"]["tie_margin"])
-    pd.concat([df, pd.DataFrame([V1])]).to_csv(res / "model_comparison.csv", index=False)
+    df.to_csv(res / "model_comparison.csv", index=False)
     w = df[df.model == winner].iloc[0]
 
     # --- plots
@@ -230,8 +228,7 @@ def compare(cfg):
         "## Window-level metrics (TEST, at each model's tau*)", "",
         f"A window is positive (*pre-fault*) when it contains no alert line but an alert occurs within the next "
         f"{cfg['window']['K']} lines. tau* = {C.threshold_rule_text(cfg)}. Test positive rate (chance precision): {meta['splits']['test']['positive_rate']:.3f}.", "",
-        md_table(pd.concat([df, pd.DataFrame([V1])]), WINDOW_COLS), "",
-        "The v1 row is the figure reported for v1 (its own 80/20 split, threshold 0.5); it was not re-measured here.", "",
+        md_table(df, WINDOW_COLS), "",
         "## Episode-level (incident) metrics (TEST)", "",
         f"These are **not** window metrics. The daemon gate (tau*, N consecutive windows, cooldown in windows) is replayed "
         f"over the whole test stream, including windows that contain alerts. Fault episode = run of alert lines, merged "
@@ -249,12 +246,12 @@ def compare(cfg):
         "Inference is single-window latency through `detector.py` from raw log lines (transformers on the GPU).", "",
         "## Precision targets", "",
         f"- Window-level test precision >= {TARGET_WINDOW_P} at recall >= 0.40: **{'MET' if win_ok else 'MISSED'}** "
-        f"(`{winner}`: precision {w.test_precision:.3f}, recall {w.test_recall:.3f}; v1 reported 0.193 / 0.649)"
+        f"(`{winner}`: precision {w.test_precision:.3f}, recall {w.test_recall:.3f})"
         + (f". The precision part is met; the recall part is not, because the operating point is precision-first "
            f"({C.threshold_rule_text(cfg)})." if (w.test_precision >= TARGET_WINDOW_P and not win_ok) else "."),
         f"- Incident-level test precision >= {TARGET_INCIDENT_P}: **{'MET' if inc_ok else 'MISSED'}** "
         f"(`{winner}`: {w.test_incident_precision:.3f}, episode recall {w.test_episode_recall:.3f}).", "",
-        "What was tried: template-string rendering with run-length encoding instead of v1's bare template IDs "
+        "What was tried: template-string rendering with run-length encoding instead of bare template IDs "
         f"(max_length {meta['max_length']}), a {meta['buffer']}-line ambiguity buffer on train negatives, overlapping "
         f"train windows (stride {meta['train_stride']}), {meta['neg_ratio']}:1 negative downsampling, a chronological "
         "70/10/20 split with precision-first threshold tuning on val, three model families, and a val-tuned gate. "
@@ -367,7 +364,7 @@ def report(cfg):
           "## Selected model and operating point", "",
           f"- Model: `{sel['name']}` ({sel['type']}). {sel['reason']}.",
           f"- tau = {sel['tau']:.4f}, N = {sel['N']}, cooldown = {sel['cooldown']} windows (all tuned on val).",
-          f"- Window-level test precision {w.test_precision:.3f} / recall {w.test_recall:.3f} (v1 reported 0.193 / 0.649).",
+          f"- Window-level test precision {w.test_precision:.3f} / recall {w.test_recall:.3f}.",
           f"- Incident-level test precision {w.test_incident_precision:.3f}, episode recall {w.test_episode_recall:.3f} "
           f"({int(w.test_episodes_caught)} of {int(w.test_episodes)} episodes preceded by an incident).",
           f"- Median lead time: {fmt(float(w.lead_median_s), 1)} s (IQR {fmt(float(w.lead_q1_s), 1)}-{fmt(float(w.lead_q3_s), 1)} s) "

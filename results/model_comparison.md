@@ -16,9 +16,6 @@ A window is positive (*pre-fault*) when it contains no alert line but an alert o
 | electra | 0.217 | 0.9524 | 0.954 | 0.150 | 0.259 | 0.460 | 0.431 | 0.855 | 187 | 9 | 1063 | 42865 |
 | hgb | 0.213 | 0.9990 | 1.000 | 0.012 | 0.024 | 0.057 | 0.363 | 0.911 | 15 | 0 | 1235 | 42874 |
 | roberta | 0.259 | 0.9302 | 0.964 | 0.303 | 0.461 | 0.672 | 0.473 | 0.867 | 379 | 14 | 871 | 42860 |
-| v1 distilbert (reported; template-ID input, 80/20 split, tau=0.5) | - | - | 0.193 | 0.649 | 0.297 | - | - | - | - | - | - | - |
-
-The v1 row is the figure reported for v1 (its own 80/20 split, threshold 0.5); it was not re-measured here.
 
 ## Episode-level (incident) metrics (TEST)
 
@@ -37,18 +34,18 @@ N and cooldown were chosen on val to maximise incident precision subject to epis
 
 | Model | Train (min) | Peak VRAM (MB) | Inference (ms/window) |
 |---|---|---|---|
-| distilbert | 24.2 | 4220 | 15.1 |
-| electra | 33.1 | 3578 | 21.0 |
-| hgb | 0.9 | 0 | 4.5 |
-| roberta | 47.5 | 3803 | 24.1 |
+| distilbert | 24.2 | 4220 | 8.8 |
+| electra | 33.1 | 3578 | 14.1 |
+| hgb | 0.9 | 0 | 2.0 |
+| roberta | 47.5 | 3803 | 14.0 |
 
 Inference is single-window latency through `detector.py` from raw log lines (transformers on the GPU).
 
 ## Precision targets
 
-- Window-level test precision >= 0.5 at recall >= 0.40: **MISSED** (`roberta`: precision 0.964, recall 0.303; v1 reported 0.193 / 0.649). The precision part is met; the recall part is not, because the operating point is precision-first (the lowest threshold whose val precision >= 0.8 (i.e. the highest val recall at that precision)).
+- Window-level test precision >= 0.5 at recall >= 0.40: **MISSED** (`roberta`: precision 0.964, recall 0.303). The precision part is met; the recall part is not, because the operating point is precision-first (the lowest threshold whose val precision >= 0.8 (i.e. the highest val recall at that precision)).
 - Incident-level test precision >= 0.8: **MISSED** (`roberta`: 0.343, episode recall 0.161).
 
-What was tried: template-string rendering with run-length encoding instead of v1's bare template IDs (max_length 512), a 200-line ambiguity buffer on train negatives, overlapping train windows (stride 10), 10:1 negative downsampling, a chronological 70/10/20 split with precision-first threshold tuning on val, three model families, and a val-tuned gate. See `ablation.md` for the measured effect of each data lever.
+What was tried: template-string rendering with run-length encoding instead of bare template IDs (max_length 512), a 200-line ambiguity buffer on train negatives, overlapping train windows (stride 10), 10:1 negative downsampling, a chronological 70/10/20 split with precision-first threshold tuning on val, three model families, and a val-tuned gate. See `ablation.md` for the measured effect of each data lever.
 
 ![PR curves](pr_curves.png)

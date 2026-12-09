@@ -23,9 +23,9 @@ Window level asks: is this 20-line window followed by an alert within the next 1
 | Model | Val PR-AUC | Precision | Recall | Test PR-AUC | Train time | Inference |
 |---|---|---|---|---|---|---|
 | **RoBERTa (selected)** | **0.259** | **0.964** | **0.303** | **0.473** | 48 min | 14 ms |
-| DistilBERT | 0.240 | 0.946 | 0.170 | 0.378 | 24 min | 8.5 ms |
+| DistilBERT | 0.240 | 0.946 | 0.170 | 0.378 | 24 min | 8.8 ms |
 | ELECTRA | 0.217 | 0.954 | 0.150 | 0.431 | 33 min | 14 ms |
-| Gradient-boosted trees (HGB) | 0.213 | 1.000 | 0.012 | 0.363 | 0.9 min (CPU) | 1.4 ms |
+| Gradient-boosted trees (HGB) | 0.213 | 1.000 | 0.012 | 0.363 | 0.9 min (CPU) | 2.0 ms |
 
 ### Training, validation and test (RoBERTa)
 

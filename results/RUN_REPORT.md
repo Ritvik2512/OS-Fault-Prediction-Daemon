@@ -20,7 +20,6 @@ Window-level:
 | electra | 0.217 | 0.9524 | 0.954 | 0.150 | 0.259 | 0.460 | 0.431 | 0.855 | 187 | 9 | 1063 | 42865 |
 | hgb | 0.213 | 0.9990 | 1.000 | 0.012 | 0.024 | 0.057 | 0.363 | 0.911 | 15 | 0 | 1235 | 42874 |
 | roberta | 0.259 | 0.9302 | 0.964 | 0.303 | 0.461 | 0.672 | 0.473 | 0.867 | 379 | 14 | 871 | 42860 |
-| v1 distilbert (reported; template-ID input, 80/20 split, tau=0.5) | - | - | 0.193 | 0.649 | 0.297 | - | - | - | - | - | - | - |
 
 Episode-level (incident) - a different unit from the table above:
 
@@ -35,10 +34,10 @@ Episode-level (incident) - a different unit from the table above:
 
 - Model: `roberta` (transformer). Highest val PR-AUC (0.2586); no other model within 0.01.
 - tau = 0.9302, N = 1, cooldown = 0 windows (all tuned on val).
-- Window-level test precision 0.964 / recall 0.303 (v1 reported 0.193 / 0.649).
+- Window-level test precision 0.964 / recall 0.303.
 - Incident-level test precision 0.343, episode recall 0.161 (35 of 218 episodes preceded by an incident).
 - Median lead time: 12.0 s (IQR 8.5-13.0 s) from the first incident to the episode's first alert line, over the preceded test episodes.
-- LLM latency (llama3.2:3b): 2 incident card(s) in the last daemon run, median 2.5 s (min 2.3, max 2.7); source: `results/demo_runs/roberta_shared.jsonl`.
+- LLM latency (llama3.2:3b): 2 incident card(s) in the last daemon run, median 3.9 s (min 3.8, max 3.9); source: `results/live_events.jsonl`.
 
 ## Ablation: `roberta` with each data lever switched off
 
