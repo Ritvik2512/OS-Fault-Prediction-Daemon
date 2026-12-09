@@ -152,7 +152,6 @@ v2/
   daemon.py              replay + gate + LLM incident cards -> results/live_events.jsonl
   dashboard.py           Streamlit UI with a built-in demo launcher
   compare_demo.py        runs every model through the daemon -> results/model_report.md
-  make_deck.py           builds the slide deck from the results (python-pptx)
   run_all.bat            whole pipeline
 results/                 reports (*.md), plots (*.png), tables (*.csv), metrics and training records (*.json), logs
 models/selected.json     the selected model and its operating point (weights are not in git)
