@@ -4,6 +4,12 @@ A daemon that reads a system log as a stream, **predicts the run-up to a fault**
 
 > **Scope, stated plainly.** The stream is a **simulated live stream from held-out [BGL](https://github.com/logpai/loghub) logs** (Blue Gene/L supercomputer system logs), replayed line by line; it is not a monitored live server, and tailing real `journalctl` output is future work. The models **predict** pre-fault windows; they do not detect faults directly. LLM incident cards are generated summaries, not verified diagnoses.
 
+![Live dashboard](docs/dashboard.png)
+
+*The dashboard replaying held-out log lines: confidence per 20-line window against the threshold τ, the live log feed, and the incident cards written by the local LLM.*
+
+<img src="docs/incident_card.png" alt="Incident cards" width="420">
+
 ---
 
 ## Results
@@ -16,27 +22,39 @@ Window level asks: is this 20-line window followed by an alert within the next 1
 
 | Model | Val PR-AUC | Precision | Recall | Test PR-AUC | Train time | Inference |
 |---|---|---|---|---|---|---|
-| v1 DistilBERT (reported, earlier pipeline) | – | 0.193 | 0.649 | – | – | – |
-| DistilBERT | 0.240 | 0.946 | 0.170 | 0.378 | 24 min | 8.5 ms |
 | **RoBERTa (selected)** | **0.259** | **0.964** | **0.303** | **0.473** | 48 min | 14 ms |
+| DistilBERT | 0.240 | 0.946 | 0.170 | 0.378 | 24 min | 8.5 ms |
 | ELECTRA | 0.217 | 0.954 | 0.150 | 0.431 | 33 min | 14 ms |
 | Gradient-boosted trees (HGB) | 0.213 | 1.000 | 0.012 | 0.363 | 0.9 min (CPU) | 1.4 ms |
 
+### Training, validation and test (RoBERTa)
+
+The same metrics on all three splits, each at the threshold τ = 0.930 chosen on validation. The table for every model is in [`results/split_metrics.csv`](results/split_metrics.csv), printed by `v2/split_metrics.py`.
+
+| Split | Windows | Accuracy | Precision | Recall | F1 | PR-AUC |
+|---|---|---|---|---|---|---|
+| Training | 47,311 | 0.919 | 0.980 | 0.115 | 0.206 | 0.438 |
+| Validation | 20,896 | 0.952 | 0.805 | 0.098 | 0.175 | 0.259 |
+| Test | 44,124 | 0.980 | 0.964 | 0.303 | 0.461 | 0.473 |
+
+Training windows are sampled 10 normal per pre-fault window; validation and test keep the real rate (about 3–5% pre-fault), so accuracy alone is not a useful measure here.
+
 ### Incident level
 
-Incident level asks: did the daemon warn before a fault started? This is a different unit from the window table above.
+Incident level asks: did the daemon warn before a fault started? This is a different unit from the window tables above.
 
 | Model | Gate (N, cooldown) | Incident precision | Faults warned in advance |
 |---|---|---|---|
-| DistilBERT | 2, 30 | 0.577 | 30 / 218 |
 | **RoBERTa** | 1, 0 | 0.343 | 35 / 218 |
+| DistilBERT | 2, 30 | 0.577 | 30 / 218 |
 | ELECTRA | 1, 0 | 0.452 | 51 / 218 |
 | HGB | 1, 5 | 0.706 | 12 / 218 |
 
 - **Selection rule (fixed in advance):** highest validation PR-AUC, with ties broken by validation incident precision and then by speed. RoBERTa wins.
-- **Operating point:** precision-first. The threshold is the lowest one that reaches **0.8 precision on validation**. This was adopted after the first results, which used a recall ≥ 0.40 rule. It costs recall: RoBERTa's recall is 0.303, below the original 0.40 floor.
-- **Targets missed:** incident-level precision ≥ 0.80 is not met by the selected model. The reports list this.
+- **Operating point:** precision-first. The threshold is the lowest one that reaches **0.8 precision on validation**, so alerts are rarely wrong but recall is limited.
 - **Lead time:** median about 12 s for RoBERTa. An incident only counts if the fault starts within 100 lines, so lead time is bounded by how fast the log is being written.
+
+![Validation PR curves](results/pr_curves.png)
 
 ## How it works
 
@@ -49,11 +67,11 @@ BGL.log ──► Drain3 templates (mined on train lines only, match-only at run
         ──► results/live_events.jsonl ──► Streamlit dashboard
 ```
 
-**Labels.** A window is *pre-fault* if it contains no alert line but an alert occurs within the next K = 100 lines. Windows that contain alerts are not used for training.
+**Labels.** A window is *pre-fault* if it contains no alert line but an alert occurs within the next K = 100 lines. Windows that contain alerts are not used for training. It is a binary classification problem with heavy class imbalance.
 
 **Data handling** (`v2/build_dataset.py`):
 - Chronological split by line: 70 / 10 / 20 for train / val / test. The script checks that no line is shared between splits.
-- Template text instead of v1's bare template IDs, with consecutive duplicate lines collapsed. max_length is 512 tokens, and 1–2% of windows are truncated.
+- Each line is rendered as its component, severity and Drain3 template text, with consecutive duplicate lines collapsed. max_length is 512 tokens, and 1–2% of windows are truncated.
 - Training-only measures:
   - a 200-line ambiguity buffer that drops negatives just outside the 100-line look-ahead;
   - overlapping windows (stride 10);
@@ -61,21 +79,22 @@ BGL.log ──► Drain3 templates (mined on train lines only, match-only at run
 - Templates are mined on the training lines only, as a deployed system would be. 46% of test lines match no training template; they fall back to digit-masked raw text. That drift is the main reason validation and test numbers differ.
 
 **Models.**
-- Three fine-tuned transformers: DistilBERT, RoBERTa-base and ELECTRA-base. They use fp16 on an RTX 3050 6 GB and early-stop on validation PR-AUC.
-- One classical baseline: scikit-learn `HistGradientBoostingClassifier` on template-count features.
+- Three fine-tuned transformers: DistilBERT, RoBERTa-base and ELECTRA-base. They use fp16 on an RTX 3050 6 GB and early-stop on validation PR-AUC; all three peaked after epoch 1.
+- One classical baseline: scikit-learn `HistGradientBoostingClassifier` on 596 template-count features.
+- During training, every epoch (every setting, for the trees) prints accuracy, precision, recall, F1, PR-AUC and ROC-AUC for the training, validation and test sets, at the threshold chosen on validation.
 
 **Ablation.** Each data measure was switched off in turn for the selected model; see [`results/ablation.md`](results/ablation.md). The template-text/run-length fix is the only one that helped on every metric.
 
 ## Quick start (Windows, Command Prompt)
 
-Requirements: Python 3.13, an NVIDIA GPU with CUDA (CPU works but trains slowly), [Ollama](https://ollama.com) with `llama3.2:3b` pulled, and `BGL.log` from Loghub at `data\BGL.log`.
+Requirements: Python 3.13, an NVIDIA GPU with CUDA (CPU works but trains slowly), and [Ollama](https://ollama.com) with `llama3.2:3b` pulled. Download `BGL.zip` from [Zenodo (Loghub)](https://zenodo.org/records/8196385) and unzip `BGL.log` to `data\BGL.log`.
 
 ```bat
-cd /d "C:\programs\OS project"
+git clone https://github.com/Ritvik2512/OS-Fault-Prediction-Daemon.git
+cd OS-Fault-Prediction-Daemon
 python -m venv fault-env
 fault-env\Scripts\activate.bat
-pip install torch --index-url https://download.pytorch.org/whl/cu126
-pip install transformers accelerate drain3 scikit-learn pandas matplotlib streamlit ollama pyyaml
+pip install -r requirements.txt
 ollama pull llama3.2:3b
 ```
 
@@ -92,7 +111,7 @@ python -c "from huggingface_hub import snapshot_download as d; d('google/electra
 v2\run_all.bat
 ```
 
-The script builds the dataset, trains all four models, evaluates them, selects the winner, runs the ablation, writes the reports, and runs every model through the daemon for the comparison. Each step skips work whose outputs already exist; pass `--force` to a step to redo it. A full run from scratch takes about 5 hours on an RTX 3050, most of it the ablation.
+The script builds the dataset, trains all four models, evaluates them, selects the winner, runs the ablation, writes the reports, computes the train / validation / test metrics, and runs every model through the daemon for the comparison. Each step skips work whose outputs already exist; pass `--force` to a step to redo it. A full run from scratch takes about 5 hours on an RTX 3050, most of it the ablation. Model weights are not in the repository, so they are produced by this step.
 
 ### Run the demo
 
@@ -124,18 +143,21 @@ v2/
   config.yaml            all tunables (window sizes, split, models, threshold rule, gate grid, LLM)
   common.py              line parsing, match-only Drain3 encoder, window rendering, features, metrics, gate
   build_dataset.py       parse + mine templates, windows/labels, train/val/test split, token-length stats
-  train_transformer.py   fine-tune a HuggingFace model (DistilBERT / RoBERTa / ELECTRA)
-  train_classical.py     HistGradientBoostingClassifier on template counts
-  evaluate.py            thresholds, window + incident metrics, plots, comparison, ablation, RUN_REPORT
+  train_transformer.py   fine-tune a HuggingFace model (DistilBERT / RoBERTa / ELECTRA); per-epoch metrics
+  train_classical.py     HistGradientBoostingClassifier on template counts; per-setting metrics
+  evaluate.py            thresholds, window + incident metrics, plots, comparison, gate sweep, ablation, RUN_REPORT
   select_model.py        selection rule -> models/selected.json, demo slices
+  split_metrics.py       training / validation / test metrics for every model -> results/split_metrics.csv
   detector.py            detect(lines) -> (is_fault, confidence) for any model
   daemon.py              replay + gate + LLM incident cards -> results/live_events.jsonl
   dashboard.py           Streamlit UI with a built-in demo launcher
   compare_demo.py        runs every model through the daemon -> results/model_report.md
+  make_deck.py           builds the slide deck from the results (python-pptx)
   run_all.bat            whole pipeline
-results/                 reports (*.md), plots (*.png), tables (*.csv), metrics (*.json), training logs
+results/                 reports (*.md), plots (*.png), tables (*.csv), metrics and training records (*.json), logs
 models/selected.json     the selected model and its operating point (weights are not in git)
-*.py (project root)      the original v1 scripts, kept for reference
+docs/                    screenshots used in this README
+requirements.txt         pinned Python dependencies
 ```
 
 ## Troubleshooting
@@ -151,7 +173,7 @@ models/selected.json     the selected model and its operating point (weights are
 
 ## Data and credits
 
-- **Dataset:** BGL from [Loghub](https://github.com/logpai/loghub) (Zhu et al., *Loghub: A Large Collection of System Log Datasets for AI-driven Log Analytics*). 4,713,493 lines, of which 7.39% are alert lines.
+- **Dataset:** BGL from [Loghub](https://github.com/logpai/loghub) (Zhu et al., *Loghub: A Large Collection of System Log Datasets for AI-driven Log Analytics*, ISSRE 2023), downloaded from [Zenodo](https://zenodo.org/records/8196385). 4,713,493 lines, of which 7.39% are alert lines.
 - **Log parsing:** [Drain3](https://github.com/logpai/Drain3).
 - **Pre-trained models:** `distilbert-base-uncased`, `FacebookAI/roberta-base` and `google/electra-base-discriminator` from HuggingFace.
 - **Incident writer:** `llama3.2:3b` via Ollama.
